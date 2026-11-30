@@ -10,6 +10,7 @@ export interface ItemPedidoEntrada {
   produtoId: number;
   quantidade: number;
   precoUnitario: number;
+  precoReferencia: number;
 }
 
 function nowIso(): string {
@@ -64,6 +65,7 @@ export async function criarPedido({
       produtoId: item.produtoId,
       quantidade: item.quantidade,
       precoUnitario: item.precoUnitario,
+      precoReferencia: item.precoReferencia,
     });
     // Pronta entrega vende do que ja esta pronto no estoque: o produto sai
     // da prateleira na hora, entao desconta ja na criacao do pedido.
@@ -136,6 +138,7 @@ export async function buscarPedido(id: number) {
       produtoId: pedidoItens.produtoId,
       quantidade: pedidoItens.quantidade,
       precoUnitario: pedidoItens.precoUnitario,
+      precoReferencia: pedidoItens.precoReferencia,
       produtoNome: produtos.nome,
     })
     .from(pedidoItens)
@@ -218,7 +221,7 @@ export async function removerItemPedido(itemId: number) {
 }
 
 export async function adicionarItemPedido(pedidoId: number, produtoId: number, quantidade: number, precoUnitario: number) {
-  await db.insert(pedidoItens).values({ pedidoId, produtoId, quantidade, precoUnitario });
+  await db.insert(pedidoItens).values({ pedidoId, produtoId, quantidade, precoUnitario, precoReferencia: precoUnitario });
 }
 
 export async function totalPedido(id: number): Promise<number> {

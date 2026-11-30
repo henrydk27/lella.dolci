@@ -117,7 +117,7 @@ export default async function DetalhePedidoPage({ params }: { params: Promise<{ 
                       </button>
                     </form>
                   </TabelaCelula>
-                  <TabelaCelula>R$ {i.precoUnitario.toFixed(2)}</TabelaCelula>
+                  <TabelaCelula>R$ {(i.precoReferencia ?? i.precoUnitario).toFixed(2)}</TabelaCelula>
                   <TabelaCelula>R$ {(i.quantidade * i.precoUnitario).toFixed(2)}</TabelaCelula>
                   <TabelaCelula>
                     <form action={removerEsteItem}>
@@ -129,6 +129,12 @@ export default async function DetalhePedidoPage({ params }: { params: Promise<{ 
             })}
           </tbody>
         </Tabela>
+        {itens.some((i) => (i.precoReferencia ?? i.precoUnitario) !== i.precoUnitario) && (
+          <p className="mt-2 text-xs text-texto-suave">
+            Sabores de caixa fechada mostram o preço avulso do sabor em &quot;Preço unit.&quot;, mas o Subtotal cobrado
+            continua sendo o valor rateado da caixa (o total da caixa não muda).
+          </p>
+        )}
         <p className="mt-3 text-right font-titulo text-lg text-terracota-vibrante">Total: R$ {total.toFixed(2)}</p>
 
         {pedido.tipo === "pronta_entrega" && produtosParaAdicionar.length === 0 ? (

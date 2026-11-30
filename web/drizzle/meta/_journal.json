@@ -127,6 +127,13 @@
       "when": 1796068270480,
       "tag": "0017_nebulous_living_tribunal",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1796068625686,
+      "tag": "0018_spicy_sauron",
+      "breakpoints": true
     }
   ]
 }

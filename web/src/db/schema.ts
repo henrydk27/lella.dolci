@@ -107,6 +107,12 @@ export const pedidoItens = sqliteTable(
     produtoId: integer("produto_id").notNull().references(() => produtos.id),
     quantidade: integer("quantidade").notNull(),
     precoUnitario: real("preco_unitario").notNull(),
+    // Preco de catalogo do produto na hora da venda (o que a unidade vale
+    // avulsa), guardado so pra exibicao. Diferente de precoUnitario quando o
+    // item veio de uma caixa fechada: ali precoUnitario e' o preco fixo da
+    // caixa rateado entre os sabores (o que de fato soma o total cobrado),
+    // enquanto precoReferencia mostra o valor real de cada sabor.
+    precoReferencia: real("preco_referencia"),
   },
   (table) => ({
     // SQLite nao cria indice automatico pra chave estrangeira - esse e' o

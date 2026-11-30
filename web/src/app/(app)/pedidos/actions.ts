@@ -37,7 +37,11 @@ export async function criarPedido(formData: FormData) {
     if (!produto) continue;
     const opcaoCaixaValida = item.daCaixa && item.caixaValor ? buscarOpcaoCaixa(item.caixaValor) : undefined;
     const precoUnitario = opcaoCaixaValida ? precoPorUnidadeDaCaixa(opcaoCaixaValida.valor) : produto.preco;
-    itens.push({ produtoId: produto.id, quantidade: item.quantidade, precoUnitario });
+    // precoReferencia sempre guarda o preco avulso de catalogo do sabor,
+    // mesmo quando o item vem de uma caixa fechada (onde precoUnitario e' o
+    // preco da caixa rateado, menor que o avulso) - serve so pra mostrar o
+    // valor real de cada sabor em "Itens do pedido", sem mudar o total cobrado.
+    itens.push({ produtoId: produto.id, quantidade: item.quantidade, precoUnitario, precoReferencia: produto.preco });
   }
   if (itens.length === 0) throw new Error("Nenhum item valido informado.");
 
