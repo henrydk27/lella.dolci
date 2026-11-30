@@ -12,6 +12,7 @@ import { Cartao } from "@/components/ui/Cartao";
 import { Campo, CampoArea, CampoSelect } from "@/components/ui/Campo";
 import { SeletorCor } from "@/components/ui/SeletorCor";
 import { Botao } from "@/components/ui/Botao";
+import { BuscaReceitas } from "./BuscaReceitas";
 import type { Receita } from "@/lib/receitas";
 
 async function CardReceita({
@@ -188,19 +189,25 @@ export default async function CalculadoraReceitasPage() {
         </form>
       </Cartao>
 
+      <BuscaReceitas />
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="space-y-6">
           <h3 className="font-titulo text-lg text-terracota-vibrante">Brigadeiros</h3>
           {brigadeiros.length === 0 && <p className="text-sm text-texto-suave">Nenhuma receita de brigadeiro ainda.</p>}
           {brigadeiros.map((receita) => (
-            <CardReceita key={receita.id} receita={receita} opcoesIngredientes={opcoesIngredientes} />
+            <div key={receita.id} data-receita-nome={receita.nome.toLowerCase()}>
+              <CardReceita receita={receita} opcoesIngredientes={opcoesIngredientes} />
+            </div>
           ))}
         </div>
         <div className="space-y-6">
           <h3 className="font-titulo text-lg text-terracota-vibrante">Outros produtos</h3>
           {outros.length === 0 && <p className="text-sm text-texto-suave">Nenhuma receita cadastrada ainda.</p>}
           {outros.map((receita) => (
-            <CardReceita key={receita.id} receita={receita} opcoesIngredientes={opcoesIngredientes} />
+            <div key={receita.id} data-receita-nome={receita.nome.toLowerCase()}>
+              <CardReceita receita={receita} opcoesIngredientes={opcoesIngredientes} />
+            </div>
           ))}
         </div>
       </div>
