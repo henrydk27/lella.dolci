@@ -1,11 +1,12 @@
 import Link from "next/link";
 import * as produtos from "@/lib/produtos";
-import { Tabela, TabelaCabecalhoOrdenavel, TabelaLinha, TabelaCelula, TabelaVazia } from "@/components/ui/Tabela";
+import { Tabela, TabelaCabecalho, TabelaCabecalhoOrdenavel, TabelaLinha, TabelaCelula, TabelaVazia } from "@/components/ui/Tabela";
 import { Botao } from "@/components/ui/Botao";
 import { configurarOrdenacao, ordenarLista, gerarHrefOrdenar } from "@/lib/ordenacao";
 import { BarraBusca, correspondeBusca } from "@/components/ui/BarraBusca";
 import { CampoEstoqueInline } from "@/components/ui/CampoInlineForm";
 import { definirEstoqueProduzido } from "./actions";
+import { OPCOES_CAIXA } from "@/lib/caixas";
 
 type Produto = Awaited<ReturnType<typeof produtos.listarProdutos>>[number];
 
@@ -53,6 +54,14 @@ export default async function ProdutosPage({
   const { campoAtivo, direcao } = configurarOrdenacao(ordenar, dir, "nome", CAMPOS_VALIDOS);
   const itensOrdenados = ordenarLista(itens, campoAtivo, direcao, criarValorOrdenavel(custos));
   const hrefOrdenar = (campo: string) => gerarHrefOrdenar("/produtos", { buscar }, campo, campoAtivo, direcao);
+
+  // Caixas fechadas tem preco fixo (independente do sabor escolhido), entao o
+  // preco por unidade dentro da caixa e' sempre menor que o preco avulso do
+  // produto - a margem calculada acima (com p.preco) nao vale pra esse caso.
+  // Aqui refazemos a conta so com o custo (ingredientes + embalagem) de cada
+  // sabor, pra mostrar o lucro bruto real de vender uma caixa cheia dele.
+  const saboresDeCaixa = todos.filter((p) => p.disponivelNaCaixa);
+  const tiposDeCaixa = OPCOES_CAIXA.filter((o) => o.tamanho > 0);
 
   return (
     <div className="space-y-6">
@@ -102,6 +111,43 @@ export default async function ProdutosPage({
           })}
         </tbody>
       </Tabela>
+
+      {saboresDeCaixa.length > 0 && (
+        <div className="space-y-3">
+          <div>
+            <h3 className="font-titulo text-lg text-terracota-vibrante">Margem das caixas de brigadeiro</h3>
+            <p className="text-sm text-texto-suave">
+              O preço da caixa fechada é fixo (não muda com o sabor escolhido), então o preço por unidade dentro
+              dela é diferente do preço avulso. Aqui o lucro bruto é: preço da caixa ÷ tamanho, menos o custo
+              (ingredientes + embalagem) de cada sabor — assumindo a caixa cheia daquele sabor.
+            </p>
+          </div>
+          <Tabela>
+            <TabelaCabecalho colunas={["Sabor", "Custo unitário", ...tiposDeCaixa.map((o) => o.valor)]} />
+            <tbody>
+              {saboresDeCaixa.map((p) => {
+                const custoUnitario = custos.get(p.id)?.custoTotal ?? 0;
+                return (
+                  <TabelaLinha key={p.id}>
+                    <TabelaCelula>{p.nome}</TabelaCelula>
+                    <TabelaCelula>R$ {custoUnitario.toFixed(2)}</TabelaCelula>
+                    {tiposDeCaixa.map((o) => {
+                      const precoUnitario = o.precoTotal / o.tamanho;
+                      const lucroUnitario = precoUnitario - custoUnitario;
+                      const lucroTotal = lucroUnitario * o.tamanho;
+                      return (
+                        <TabelaCelula key={o.valor} className={lucroUnitario < 0 ? "text-alerta" : ""}>
+                          R$ {lucroUnitario.toFixed(2)}/un · R$ {lucroTotal.toFixed(2)} total
+                        </TabelaCelula>
+                      );
+                    })}
+                  </TabelaLinha>
+                );
+              })}
+            </tbody>
+          </Tabela>
+        </div>
+      )}
     </div>
   );
 }
