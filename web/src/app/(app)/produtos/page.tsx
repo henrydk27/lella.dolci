@@ -19,7 +19,6 @@ const COLUNAS_ORDENAVEIS: { campo: string; rotulo: string }[] = [
   { campo: "preco", rotulo: "Preço" },
   { campo: "custo", rotulo: "Custo" },
   { campo: "lucro", rotulo: "Lucro" },
-  { campo: "estoque", rotulo: "Estoque pronto" },
 ];
 const CAMPOS_VALIDOS = COLUNAS_ORDENAVEIS.map((c) => c.campo);
 
@@ -34,8 +33,6 @@ function criarValorOrdenavel(custos: Map<number, produtos.CustoResumoProduto>) {
       return custos.get(p.id)?.custoTotal ?? 0;
     case "lucro":
       return custos.get(p.id)?.margemReais ?? 0;
-    case "estoque":
-      return p.estoqueProduzido;
     default:
       return "";
   }
@@ -97,7 +94,7 @@ export default async function ProdutosPage({
           campoAtivo={campoAtivo}
           direcao={direcao}
           gerarHref={hrefOrdenar}
-          extras={["Lucro c/4", "Lucro c/6", ""]}
+          extras={["Lucro c/4", "Lucro c/6", "Estoque pronto", ""]}
         />
         <tbody>
           {itensOrdenados.length === 0 && <TabelaVazia colunas={8} texto="Nenhum produto cadastrado." />}
@@ -113,14 +110,14 @@ export default async function ProdutosPage({
                 <TabelaCelula>R$ {p.preco.toFixed(2)}</TabelaCelula>
                 <TabelaCelula>R$ {custoUnitario.toFixed(2)}</TabelaCelula>
                 <TabelaCelula className={lucro < 0 ? "text-alerta" : ""}>R$ {lucro.toFixed(2)}</TabelaCelula>
-                <TabelaCelula>
-                  <CampoEstoqueInline valorInicial={p.estoqueProduzido} action={definirEstoqueProduzido.bind(null, p.id)} />
-                </TabelaCelula>
                 <TabelaCelula className={lucroC4 !== null && lucroC4 < 0 ? "text-alerta" : ""}>
                   {lucroC4 !== null ? `R$ ${lucroC4.toFixed(2)}/un` : "-"}
                 </TabelaCelula>
                 <TabelaCelula className={lucroC6 !== null && lucroC6 < 0 ? "text-alerta" : ""}>
                   {lucroC6 !== null ? `R$ ${lucroC6.toFixed(2)}/un` : "-"}
+                </TabelaCelula>
+                <TabelaCelula>
+                  <CampoEstoqueInline valorInicial={p.estoqueProduzido} action={definirEstoqueProduzido.bind(null, p.id)} />
                 </TabelaCelula>
                 <TabelaCelula>
                   <Link href={`/produtos/${p.id}`} className="font-bold text-terracota hover:underline">

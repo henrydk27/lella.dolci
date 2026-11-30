@@ -179,6 +179,7 @@ export interface DistribuicaoRecebida {
   recebido: number;
   lucroRecebido: number;
   custoIngredientesRecebido: number;
+  custoEmbalagensRecebido: number;
   reservaDespesas: number;
   lucroDisponivel: number;
   reservaFinanceira: number;
@@ -200,6 +201,7 @@ export async function distribuicaoDinheiroRecebido(
     recebido: 0,
     lucroRecebido: 0,
     custoIngredientesRecebido: 0,
+    custoEmbalagensRecebido: 0,
     reservaDespesas: 0,
     lucroDisponivel: 0,
     reservaFinanceira: 0,
@@ -217,6 +219,7 @@ export async function distribuicaoDinheiroRecebido(
   let recebido = 0;
   let lucroRecebido = 0;
   let custoIngredientesRecebido = 0;
+  let custoEmbalagensRecebido = 0;
 
   for (const pagamento of pagamentosPeriodo) {
     const pedido = pedidosMapa.get(pagamento.pedidoId);
@@ -236,6 +239,10 @@ export async function distribuicaoDinheiroRecebido(
     recebido += pagamento.valor;
     lucroRecebido += percentual * (total - custoTotalPedido);
     custoIngredientesRecebido += percentual * custoIngredientesPedido;
+    // custoTotalPedido = ingredientes + embalagens (ver mapaCustoPorProduto) -
+    // a diferenca e' so a parte de embalagens, que entra no lucro mas nao na
+    // reserva de despesas (essa e' calculada so sobre ingredientes).
+    custoEmbalagensRecebido += percentual * (custoTotalPedido - custoIngredientesPedido);
   }
 
   const reservaDespesas = custoIngredientesRecebido * PERCENTUAL_RESERVA_DESPESAS;
@@ -245,6 +252,7 @@ export async function distribuicaoDinheiroRecebido(
     recebido,
     lucroRecebido,
     custoIngredientesRecebido,
+    custoEmbalagensRecebido,
     reservaDespesas,
     lucroDisponivel,
     reservaFinanceira: lucroDisponivel * PERCENTUAL_RESERVA_FINANCEIRA,
@@ -301,6 +309,7 @@ export interface ResumoAno {
   lucroGerado: number;
   recebido: number;
   custoIngredientesRecebido: number;
+  custoEmbalagensRecebido: number;
   lucroRecebido: number;
   reservaDespesas: number;
   lucroDisponivel: number;
@@ -325,6 +334,7 @@ export async function resumoAno(ano: number, custoMapaCompartilhado?: MapaCusto)
     lucroGerado: 0,
     recebido: 0,
     custoIngredientesRecebido: 0,
+    custoEmbalagensRecebido: 0,
     lucroRecebido: 0,
     reservaDespesas: 0,
     lucroDisponivel: 0,
@@ -343,13 +353,19 @@ export async function resumoAno(ano: number, custoMapaCompartilhado?: MapaCusto)
       // = lucroRecebido - reservaDespesas.
       const lucroDisponivel = fechamento.reservaFinanceira + fechamento.funcionariaMae + fechamento.proprietaria;
       const custoIngredientesRecebido = fechamento.reservaDespesas / PERCENTUAL_RESERVA_DESPESAS;
+      const lucroRecebido = lucroDisponivel + fechamento.reservaDespesas;
+      // custoEmbalagensRecebido tambem nao e' guardado no fechamento, mas da
+      // pra reconstituir: recebido = custo de ingredientes + custo de
+      // embalagens + lucro, entao embalagens = o que sobra dessa conta.
+      const custoEmbalagensRecebido = fechamento.recebido - custoIngredientesRecebido - lucroRecebido;
       totais.faturamento += fechamento.faturamento;
       totais.custoProdutos += fechamento.custoProdutos;
       totais.custoOverhead += fechamento.taxaGasLuzAgua;
       totais.lucroGerado += fechamento.lucroGerado;
       totais.recebido += fechamento.recebido;
       totais.custoIngredientesRecebido += custoIngredientesRecebido;
-      totais.lucroRecebido += lucroDisponivel + fechamento.reservaDespesas;
+      totais.custoEmbalagensRecebido += custoEmbalagensRecebido;
+      totais.lucroRecebido += lucroRecebido;
       totais.reservaDespesas += fechamento.reservaDespesas;
       totais.lucroDisponivel += lucroDisponivel;
       totais.reservaFinanceira += fechamento.reservaFinanceira;
@@ -373,6 +389,7 @@ export async function resumoAno(ano: number, custoMapaCompartilhado?: MapaCusto)
     totais.lucroGerado += resumo.lucroGerado;
     totais.recebido += distrib.recebido;
     totais.custoIngredientesRecebido += distrib.custoIngredientesRecebido;
+    totais.custoEmbalagensRecebido += distrib.custoEmbalagensRecebido;
     totais.lucroRecebido += distrib.lucroRecebido;
     totais.reservaDespesas += distrib.reservaDespesas;
     totais.lucroDisponivel += distrib.lucroDisponivel;

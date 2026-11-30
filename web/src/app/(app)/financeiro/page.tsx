@@ -111,6 +111,8 @@ export default async function FinanceiroPage({
   const distribuicao = fechamento
     ? (() => {
         const lucroDisponivel = fechamento.reservaFinanceira + fechamento.funcionariaMae + fechamento.proprietaria;
+        const lucroRecebido = lucroDisponivel + fechamento.reservaDespesas;
+        const custoIngredientesRecebido = fechamento.reservaDespesas / financeiro.PERCENTUAL_RESERVA_DESPESAS;
         return {
           recebido: fechamento.recebido,
           reservaDespesas: fechamento.reservaDespesas,
@@ -118,8 +120,12 @@ export default async function FinanceiroPage({
           reservaFinanceira: fechamento.reservaFinanceira,
           funcionariaMae: fechamento.funcionariaMae,
           proprietaria: fechamento.proprietaria,
-          lucroRecebido: lucroDisponivel + fechamento.reservaDespesas,
-          custoIngredientesRecebido: fechamento.reservaDespesas / financeiro.PERCENTUAL_RESERVA_DESPESAS,
+          lucroRecebido,
+          custoIngredientesRecebido,
+          // Tambem nao e' guardado no fechamento - reconstituido da mesma
+          // forma que em financeiro.resumoAno (recebido = ingredientes +
+          // embalagens + lucro).
+          custoEmbalagensRecebido: fechamento.recebido - custoIngredientesRecebido - lucroRecebido,
         };
       })()
     : distribuicaoCalculada!;
@@ -224,8 +230,13 @@ export default async function FinanceiroPage({
             <div className="space-y-1.5">
               <Linha rotulo="Recebido no mês" valor={`R$ ${distribuicao.recebido.toFixed(2)}`} destaque />
               <Linha
-                rotulo="Custo correspondente já recebido"
+                rotulo="Custo de ingredientes recebido"
                 valor={`R$ ${distribuicao.custoIngredientesRecebido.toFixed(2)}`}
+                tipo="gasto"
+              />
+              <Linha
+                rotulo="Custo de embalagens recebido"
+                valor={`R$ ${distribuicao.custoEmbalagensRecebido.toFixed(2)}`}
                 tipo="gasto"
               />
               <Linha rotulo="Lucro recebido" valor={`R$ ${distribuicao.lucroRecebido.toFixed(2)}`} tipo="lucro" />
@@ -372,8 +383,13 @@ export default async function FinanceiroPage({
             <div className="space-y-1.5">
               <Linha rotulo="Recebido no ano" valor={`R$ ${resumoAno.recebido.toFixed(2)}`} destaque />
               <Linha
-                rotulo="Custo correspondente já recebido"
+                rotulo="Custo de ingredientes recebido"
                 valor={`R$ ${resumoAno.custoIngredientesRecebido.toFixed(2)}`}
+                tipo="gasto"
+              />
+              <Linha
+                rotulo="Custo de embalagens recebido"
+                valor={`R$ ${resumoAno.custoEmbalagensRecebido.toFixed(2)}`}
                 tipo="gasto"
               />
               <Linha rotulo="Lucro recebido" valor={`R$ ${resumoAno.lucroRecebido.toFixed(2)}`} tipo="lucro" />
