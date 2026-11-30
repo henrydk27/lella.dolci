@@ -1,11 +1,15 @@
 import Link from "next/link";
 import * as produtos from "@/lib/produtos";
+import * as embalagensLib from "@/lib/embalagens";
+import * as configCaixas from "@/lib/configCaixas";
 import { Tabela, TabelaCabecalho, TabelaCabecalhoOrdenavel, TabelaLinha, TabelaCelula, TabelaVazia } from "@/components/ui/Tabela";
 import { Botao } from "@/components/ui/Botao";
+import { Cartao } from "@/components/ui/Cartao";
+import { CampoSelect } from "@/components/ui/Campo";
 import { configurarOrdenacao, ordenarLista, gerarHrefOrdenar } from "@/lib/ordenacao";
 import { BarraBusca, correspondeBusca } from "@/components/ui/BarraBusca";
 import { CampoEstoqueInline } from "@/components/ui/CampoInlineForm";
-import { definirEstoqueProduzido } from "./actions";
+import { definirEstoqueProduzido, salvarConfiguracaoCaixasAction } from "./actions";
 import { OPCOES_CAIXA } from "@/lib/caixas";
 
 type Produto = Awaited<ReturnType<typeof produtos.listarProdutos>>[number];
@@ -49,6 +53,8 @@ export default async function ProdutosPage({
   const { ordenar, dir, buscar } = await searchParams;
   const todos = await produtos.listarProdutos();
   const custos = await produtos.mapaCustoDeTodosProdutos();
+  const todasEmbalagens = await embalagensLib.listarEmbalagens();
+  const configCaixasAtual = await configCaixas.buscarConfiguracaoCaixas();
   const itens = todos.filter((p) => correspondeBusca(buscar ?? "", p.nome, p.categoria, p.descricao));
 
   const { campoAtivo, direcao } = configurarOrdenacao(ordenar, dir, "nome", CAMPOS_VALIDOS);
@@ -62,6 +68,11 @@ export default async function ProdutosPage({
   // sabor, pra mostrar o lucro bruto real de vender uma caixa cheia dele.
   const saboresDeCaixa = todos.filter((p) => p.disponivelNaCaixa);
   const tiposDeCaixa = OPCOES_CAIXA.filter((o) => o.tamanho > 0);
+  const embalagensPorId = new Map(todasEmbalagens.map((e) => [e.id, e]));
+  const opcoesEmbalagens = [
+    { valor: "", texto: "Nenhuma" },
+    ...todasEmbalagens.map((e) => ({ valor: String(e.id), texto: e.nome })),
+  ];
 
   return (
     <div className="space-y-6">
@@ -118,10 +129,38 @@ export default async function ProdutosPage({
             <h3 className="font-titulo text-lg text-terracota-vibrante">Margem das caixas de brigadeiro</h3>
             <p className="text-sm text-texto-suave">
               O preço da caixa fechada é fixo (não muda com o sabor escolhido), então o preço por unidade dentro
-              dela é diferente do preço avulso. Aqui o lucro bruto é: preço da caixa ÷ tamanho, menos o custo
-              (ingredientes + embalagem) de cada sabor — assumindo a caixa cheia daquele sabor.
+              dela é diferente do preço avulso. Aqui o lucro bruto é: preço da caixa, menos o custo (ingredientes +
+              embalagem) de cada sabor vezes o tamanho, menos a caixa física e a fita — assumindo a caixa cheia
+              daquele sabor.
             </p>
           </div>
+
+          <Cartao titulo="Caixa física e fita usadas na conta acima">
+            <form action={salvarConfiguracaoCaixasAction} className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:items-end">
+              <CampoSelect
+                rotulo="Caixa física (tamanho 4)"
+                name="caixaFisica4Id"
+                defaultValue={configCaixasAtual?.caixaFisica4Id ? String(configCaixasAtual.caixaFisica4Id) : ""}
+                opcoes={opcoesEmbalagens}
+              />
+              <CampoSelect
+                rotulo="Caixa física (tamanho 6)"
+                name="caixaFisica6Id"
+                defaultValue={configCaixasAtual?.caixaFisica6Id ? String(configCaixasAtual.caixaFisica6Id) : ""}
+                opcoes={opcoesEmbalagens}
+              />
+              <CampoSelect
+                rotulo="Fita (mesma para os dois tamanhos)"
+                name="fitaId"
+                defaultValue={configCaixasAtual?.fitaId ? String(configCaixasAtual.fitaId) : ""}
+                opcoes={opcoesEmbalagens}
+              />
+              <Botao type="submit" variante="fantasma" className="sm:col-span-3">
+                Salvar
+              </Botao>
+            </form>
+          </Cartao>
+
           <Tabela>
             <TabelaCabecalho colunas={["Sabor", "Custo unitário", ...tiposDeCaixa.map((o) => o.valor)]} />
             <tbody>
@@ -132,9 +171,9 @@ export default async function ProdutosPage({
                     <TabelaCelula>{p.nome}</TabelaCelula>
                     <TabelaCelula>R$ {custoUnitario.toFixed(2)}</TabelaCelula>
                     {tiposDeCaixa.map((o) => {
-                      const precoUnitario = o.precoTotal / o.tamanho;
-                      const lucroUnitario = precoUnitario - custoUnitario;
-                      const lucroTotal = lucroUnitario * o.tamanho;
+                      const custoFixo = configCaixas.custoFixoPorTamanho(configCaixasAtual, embalagensPorId, o.tamanho);
+                      const lucroTotal = o.precoTotal - custoUnitario * o.tamanho - custoFixo;
+                      const lucroUnitario = lucroTotal / o.tamanho;
                       return (
                         <TabelaCelula key={o.valor} className={lucroUnitario < 0 ? "text-alerta" : ""}>
                           R$ {lucroUnitario.toFixed(2)}/un · R$ {lucroTotal.toFixed(2)} total

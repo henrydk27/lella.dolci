@@ -198,6 +198,17 @@ export const separacoesLucro = sqliteTable("separacoes_lucro", {
   observacoes: text("observacoes"),
 });
 
+// Custo fixo por caixa fechada, que nao depende do sabor escolhido: a caixa
+// fisica (que muda de preco entre o tamanho 4 e o 6) e a fita (igual pros
+// dois tamanhos). Linha unica (sempre id 1) apontando pros itens ja
+// cadastrados em Embalagens, pra poder editar o custo sem mexer em codigo.
+export const configuracaoCaixas = sqliteTable("configuracao_caixas", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  caixaFisica4Id: integer("caixa_fisica_4_id").references(() => embalagens.id, { onDelete: "set null" }),
+  caixaFisica6Id: integer("caixa_fisica_6_id").references(() => embalagens.id, { onDelete: "set null" }),
+  fitaId: integer("fita_id").references(() => embalagens.id, { onDelete: "set null" }),
+});
+
 export const tentativasLogin = sqliteTable("tentativas_login", {
   ip: text("ip").primaryKey(),
   tentativas: integer("tentativas").notNull().default(0),

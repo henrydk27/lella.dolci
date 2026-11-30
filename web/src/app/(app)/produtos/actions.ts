@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import * as produtos from "@/lib/produtos";
+import * as configCaixas from "@/lib/configCaixas";
 
 function numero(formData: FormData, campo: string, padrao = 0): number {
   const n = parseFloat(String(formData.get(campo) ?? "").replace(",", "."));
@@ -93,4 +94,18 @@ export async function adicionarEmbalagemReceita(produtoId: number, formData: For
 export async function removerEmbalagemReceita(produtoId: number, relacaoId: number) {
   await produtos.removerEmbalagemDoProduto(relacaoId);
   revalidatePath(`/produtos/${produtoId}`);
+}
+
+function idOuNulo(formData: FormData, campo: string): number | null {
+  const valor = String(formData.get(campo) ?? "").trim();
+  return valor === "" ? null : Number(valor);
+}
+
+export async function salvarConfiguracaoCaixasAction(formData: FormData) {
+  await configCaixas.salvarConfiguracaoCaixas({
+    caixaFisica4Id: idOuNulo(formData, "caixaFisica4Id"),
+    caixaFisica6Id: idOuNulo(formData, "caixaFisica6Id"),
+    fitaId: idOuNulo(formData, "fitaId"),
+  });
+  revalidatePath("/produtos");
 }
