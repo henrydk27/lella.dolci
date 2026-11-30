@@ -83,7 +83,7 @@ export default async function CalculadoraEmbalagensPage({
                     className="w-20 rounded-full border border-borda bg-painel-claro px-3 py-1.5 text-sm"
                   />
                 </TabelaCelula>
-                <TabelaCelula>R$ {embalagensLib.calcularCustoUnitario(e).toFixed(4)}</TabelaCelula>
+                <TabelaCelula>R$ {embalagensLib.calcularCustoUnitario(e).toFixed(2)}</TabelaCelula>
                 <TabelaCelula>
                   <Link href={`/embalagens/${e.id}`} className="font-bold text-terracota hover:underline">
                     Editar
