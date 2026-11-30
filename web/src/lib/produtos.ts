@@ -4,6 +4,7 @@ import {
   produtos,
   produtoIngredientes,
   produtoEmbalagens,
+  produtoReceitas,
   ingredientes,
   embalagens,
   pedidoItens,
@@ -50,7 +51,6 @@ export async function adicionarProduto(dados: {
   categoria?: string | null;
   taxaOverhead?: number;
   disponivelNaCaixa?: boolean;
-  receitaId?: number | null;
 }) {
   const [row] = await db
     .insert(produtos)
@@ -68,7 +68,6 @@ export async function atualizarProduto(
     categoria?: string | null;
     taxaOverhead: number;
     disponivelNaCaixa: boolean;
-    receitaId?: number | null;
   }
 ) {
   await db.update(produtos).set(dados).where(eq(produtos.id, id));
@@ -152,6 +151,27 @@ export async function removerEmbalagemDoProduto(relacaoId: number) {
   await db.delete(produtoEmbalagens).where(eq(produtoEmbalagens.id, relacaoId));
 }
 
+export async function listarReceitasDoProduto(produtoId: number) {
+  return db
+    .select({
+      id: produtoReceitas.id,
+      receitaId: receitas.id,
+      nome: receitas.nome,
+      quantidade: produtoReceitas.quantidade,
+    })
+    .from(produtoReceitas)
+    .innerJoin(receitas, eq(receitas.id, produtoReceitas.receitaId))
+    .where(eq(produtoReceitas.produtoId, produtoId));
+}
+
+export async function adicionarReceitaAoProduto(produtoId: number, receitaId: number, quantidade: number) {
+  await db.insert(produtoReceitas).values({ produtoId, receitaId, quantidade });
+}
+
+export async function removerReceitaDoProduto(relacaoId: number) {
+  await db.delete(produtoReceitas).where(eq(produtoReceitas.id, relacaoId));
+}
+
 export async function calcularCustoIngredientes(produtoId: number): Promise<number> {
   const itens = await listarIngredientesDoProduto(produtoId);
   return itens.reduce((total, i) => total + i.quantidade * i.precoUnitario, 0);
@@ -169,36 +189,56 @@ export interface DetalheCusto {
   total: number;
 }
 
-// Quando o produto tem uma receita vinculada, o custo de ingredientes e a
-// taxa gas/luz/agua vem de la (ja dividido pelo rendimento da receita) em vez
-// da lista direta de produtoIngredientes - assim, editar a receita atualiza o
-// custo do produto automaticamente, sem precisar mexer em cada produto.
-async function custoIngredientesEOverheadViaReceita(
-  receitaId: number
+// Quando o produto tem uma ou mais receitas vinculadas, o custo de
+// ingredientes e a taxa gas/luz/agua vem delas (cada uma ja dividida pelo
+// proprio rendimento e multiplicada pela quantidade usada nesse produto) em
+// vez da lista direta de produtoIngredientes - assim, editar a receita
+// atualiza o custo do produto automaticamente, sem precisar mexer em cada
+// produto. Um produto pode combinar mais de uma receita (ex: massa + recheio).
+async function custoIngredientesEOverheadViaReceitas(
+  produtoId: number
 ): Promise<{ ingredientes: number; overhead: number } | null> {
-  const [receita] = await db.select().from(receitas).where(eq(receitas.id, receitaId));
-  if (!receita) return null;
-  const [{ custo }] = await db
-    .select({ custo: sql<number>`COALESCE(SUM(${receitaIngredientes.gramasUsadas} * ${ingredientes.precoUnitario}), 0)` })
+  const vinculadas = await listarReceitasDoProduto(produtoId);
+  if (vinculadas.length === 0) return null;
+
+  const receitaIds = vinculadas.map((v) => v.receitaId);
+  const linhasReceitas = await db.select().from(receitas).where(inArray(receitas.id, receitaIds));
+  const linhasReceitaIngredientes = await db
+    .select({
+      receitaId: receitaIngredientes.receitaId,
+      custo: sql<number>`COALESCE(SUM(${receitaIngredientes.gramasUsadas} * ${ingredientes.precoUnitario}), 0)`,
+    })
     .from(receitaIngredientes)
     .innerJoin(ingredientes, eq(ingredientes.id, receitaIngredientes.ingredienteId))
-    .where(eq(receitaIngredientes.receitaId, receitaId));
-  const rendimento = receita.rendimento || 1;
-  const ingredientesPorUnidade = custo / rendimento;
-  return { ingredientes: ingredientesPorUnidade, overhead: ingredientesPorUnidade * (receita.taxaOverhead / 100) };
+    .where(inArray(receitaIngredientes.receitaId, receitaIds))
+    .groupBy(receitaIngredientes.receitaId);
+  const mapaCustoIngredientes = new Map(linhasReceitaIngredientes.map((l) => [l.receitaId, l.custo]));
+  const mapaReceitas = new Map(linhasReceitas.map((r) => [r.id, r]));
+
+  let totalIngredientes = 0;
+  let totalOverhead = 0;
+  for (const v of vinculadas) {
+    const receita = mapaReceitas.get(v.receitaId);
+    if (!receita) continue;
+    const custoTotal = mapaCustoIngredientes.get(v.receitaId) ?? 0;
+    const ingredientesPorUnidade = (custoTotal / (receita.rendimento || 1)) * v.quantidade;
+    totalIngredientes += ingredientesPorUnidade;
+    totalOverhead += ingredientesPorUnidade * (receita.taxaOverhead / 100);
+  }
+  return { ingredientes: totalIngredientes, overhead: totalOverhead };
 }
 
 export async function detalharCustoProduto(produtoId: number): Promise<DetalheCusto> {
   const produto = await buscarProduto(produtoId);
   const custoEmbalagens = await calcularCustoEmbalagens(produtoId);
 
-  const viaReceita = produto?.receitaId ? await custoIngredientesEOverheadViaReceita(produto.receitaId) : null;
-  if (viaReceita) {
+  const viaReceitas = await custoIngredientesEOverheadViaReceitas(produtoId);
+  if (viaReceitas) {
     return {
-      ingredientes: viaReceita.ingredientes,
-      overhead: viaReceita.overhead,
+      ingredientes: viaReceitas.ingredientes,
+      overhead: viaReceitas.overhead,
       embalagens: custoEmbalagens,
-      total: viaReceita.ingredientes + viaReceita.overhead + custoEmbalagens,
+      total: viaReceitas.ingredientes + viaReceitas.overhead + custoEmbalagens,
     };
   }
 
@@ -245,7 +285,6 @@ export async function mapaCustoIngredientesEEmbalagens(
   if (ids.length === 0) return mapa;
 
   const todos = await db.select().from(produtos).where(inArray(produtos.id, ids));
-  const receitaIds = Array.from(new Set(todos.map((p) => p.receitaId).filter((id): id is number => id != null)));
 
   const linhasEmbalagens = await db
     .select({
@@ -269,39 +308,66 @@ export async function mapaCustoIngredientesEEmbalagens(
     .groupBy(produtoIngredientes.produtoId);
   const mapaIngredientesDiretos = new Map(linhasIngredientesDiretos.map((l) => [l.produtoId, l.custo]));
 
-  const mapaReceitaInfo = new Map<number, { ingredientesPorUnidade: number; taxaOverhead: number }>();
-  if (receitaIds.length > 0) {
-    const linhasReceitas = await db.select().from(receitas).where(inArray(receitas.id, receitaIds));
-    const linhasReceitaIngredientes = await db
-      .select({
-        receitaId: receitaIngredientes.receitaId,
-        custo: sql<number>`COALESCE(SUM(${receitaIngredientes.gramasUsadas} * ${ingredientes.precoUnitario}), 0)`,
-      })
-      .from(receitaIngredientes)
-      .innerJoin(ingredientes, eq(ingredientes.id, receitaIngredientes.ingredienteId))
-      .where(inArray(receitaIngredientes.receitaId, receitaIds))
-      .groupBy(receitaIngredientes.receitaId);
-    const mapaReceitaCustoIngredientes = new Map(linhasReceitaIngredientes.map((l) => [l.receitaId, l.custo]));
-    for (const r of linhasReceitas) {
-      const custoTotal = mapaReceitaCustoIngredientes.get(r.id) ?? 0;
-      mapaReceitaInfo.set(r.id, {
-        ingredientesPorUnidade: custoTotal / (r.rendimento || 1),
-        taxaOverhead: r.taxaOverhead,
-      });
-    }
-  }
+  const mapaViaReceitas = await mapaCustoViaReceitasDeProdutos(ids);
 
   for (const p of todos) {
-    const receitaInfo = p.receitaId ? mapaReceitaInfo.get(p.receitaId) : undefined;
-    const ingredientesCusto = receitaInfo ? receitaInfo.ingredientesPorUnidade : mapaIngredientesDiretos.get(p.id) ?? 0;
-    const taxaOverhead = receitaInfo ? receitaInfo.taxaOverhead : p.taxaOverhead;
+    const viaReceitas = mapaViaReceitas.get(p.id);
+    const ingredientesCusto = viaReceitas ? viaReceitas.ingredientes : mapaIngredientesDiretos.get(p.id) ?? 0;
+    const overhead = viaReceitas ? viaReceitas.overhead : ingredientesCusto * (p.taxaOverhead / 100);
     mapa.set(p.id, {
       ingredientes: ingredientesCusto,
       embalagens: mapaEmbalagens.get(p.id) ?? 0,
-      overhead: ingredientesCusto * (taxaOverhead / 100),
+      overhead,
     });
   }
   return mapa;
+}
+
+// Agrupa, em lote, o custo de ingredientes+overhead vindo das receitas
+// vinculadas de varios produtos de uma vez (cada receita ja dividida pelo
+// proprio rendimento e multiplicada pela quantidade usada em cada produto).
+async function mapaCustoViaReceitasDeProdutos(
+  produtoIds: number[]
+): Promise<Map<number, { ingredientes: number; overhead: number }>> {
+  const vinculos = await db
+    .select({
+      produtoId: produtoReceitas.produtoId,
+      receitaId: produtoReceitas.receitaId,
+      quantidade: produtoReceitas.quantidade,
+    })
+    .from(produtoReceitas)
+    .where(inArray(produtoReceitas.produtoId, produtoIds));
+
+  const resultado = new Map<number, { ingredientes: number; overhead: number }>();
+  if (vinculos.length === 0) return resultado;
+
+  const receitaIds = Array.from(new Set(vinculos.map((v) => v.receitaId)));
+  const linhasReceitas = await db.select().from(receitas).where(inArray(receitas.id, receitaIds));
+  const linhasReceitaIngredientes = await db
+    .select({
+      receitaId: receitaIngredientes.receitaId,
+      custo: sql<number>`COALESCE(SUM(${receitaIngredientes.gramasUsadas} * ${ingredientes.precoUnitario}), 0)`,
+    })
+    .from(receitaIngredientes)
+    .innerJoin(ingredientes, eq(ingredientes.id, receitaIngredientes.ingredienteId))
+    .where(inArray(receitaIngredientes.receitaId, receitaIds))
+    .groupBy(receitaIngredientes.receitaId);
+  const mapaCustoIngredientes = new Map(linhasReceitaIngredientes.map((l) => [l.receitaId, l.custo]));
+  const mapaReceitas = new Map(linhasReceitas.map((r) => [r.id, r]));
+
+  for (const v of vinculos) {
+    const receita = mapaReceitas.get(v.receitaId);
+    if (!receita) continue;
+    const custoTotal = mapaCustoIngredientes.get(v.receitaId) ?? 0;
+    const ingredientesPorUnidade = (custoTotal / (receita.rendimento || 1)) * v.quantidade;
+    const overhead = ingredientesPorUnidade * (receita.taxaOverhead / 100);
+    const acumulado = resultado.get(v.produtoId) ?? { ingredientes: 0, overhead: 0 };
+    resultado.set(v.produtoId, {
+      ingredientes: acumulado.ingredientes + ingredientesPorUnidade,
+      overhead: acumulado.overhead + overhead,
+    });
+  }
+  return resultado;
 }
 
 // Versao em lote de detalharCustoProduto + calcularMargemProduto, usada na
@@ -312,7 +378,6 @@ export async function mapaCustoDeTodosProdutos(): Promise<Map<number, CustoResum
   const todos = await listarProdutos();
   if (todos.length === 0) return new Map();
   const ids = todos.map((p) => p.id);
-  const receitaIds = Array.from(new Set(todos.map((p) => p.receitaId).filter((id): id is number => id != null)));
 
   const linhasEmbalagens = await db
     .select({
@@ -336,41 +401,14 @@ export async function mapaCustoDeTodosProdutos(): Promise<Map<number, CustoResum
     .groupBy(produtoIngredientes.produtoId);
   const mapaIngredientesDiretos = new Map(linhasIngredientesDiretos.map((l) => [l.produtoId, l.custo]));
 
-  const mapaReceitas = new Map<number, { rendimento: number; taxaOverhead: number; custoIngredientes: number }>();
-  if (receitaIds.length > 0) {
-    const linhasReceitas = await db.select().from(receitas).where(inArray(receitas.id, receitaIds));
-    const linhasReceitaIngredientes = await db
-      .select({
-        receitaId: receitaIngredientes.receitaId,
-        custo: sql<number>`COALESCE(SUM(${receitaIngredientes.gramasUsadas} * ${ingredientes.precoUnitario}), 0)`,
-      })
-      .from(receitaIngredientes)
-      .innerJoin(ingredientes, eq(ingredientes.id, receitaIngredientes.ingredienteId))
-      .where(inArray(receitaIngredientes.receitaId, receitaIds))
-      .groupBy(receitaIngredientes.receitaId);
-    const mapaReceitaCustoIngredientes = new Map(linhasReceitaIngredientes.map((l) => [l.receitaId, l.custo]));
-    for (const r of linhasReceitas) {
-      mapaReceitas.set(r.id, {
-        rendimento: r.rendimento || 1,
-        taxaOverhead: r.taxaOverhead,
-        custoIngredientes: mapaReceitaCustoIngredientes.get(r.id) ?? 0,
-      });
-    }
-  }
+  const mapaViaReceitas = await mapaCustoViaReceitasDeProdutos(ids);
 
   const resultado = new Map<number, CustoResumoProduto>();
   for (const p of todos) {
     const embalagem = mapaEmbalagens.get(p.id) ?? 0;
-    let custoIngredientes: number;
-    let custoOverhead: number;
-    const receita = p.receitaId ? mapaReceitas.get(p.receitaId) : undefined;
-    if (receita) {
-      custoIngredientes = receita.custoIngredientes / receita.rendimento;
-      custoOverhead = custoIngredientes * (receita.taxaOverhead / 100);
-    } else {
-      custoIngredientes = mapaIngredientesDiretos.get(p.id) ?? 0;
-      custoOverhead = custoIngredientes * (p.taxaOverhead / 100);
-    }
+    const viaReceitas = mapaViaReceitas.get(p.id);
+    const custoIngredientes = viaReceitas ? viaReceitas.ingredientes : mapaIngredientesDiretos.get(p.id) ?? 0;
+    const custoOverhead = viaReceitas ? viaReceitas.overhead : custoIngredientes * (p.taxaOverhead / 100);
     const custoTotal = custoIngredientes + custoOverhead + embalagem;
     const margemReais = p.preco - custoTotal;
     const margemPercentual = p.preco ? (margemReais / p.preco) * 100 : 0;

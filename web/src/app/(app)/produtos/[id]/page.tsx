@@ -11,6 +11,8 @@ import {
   removerIngredienteReceita,
   adicionarEmbalagemReceita,
   removerEmbalagemReceita,
+  adicionarReceitaAoProdutoAction,
+  removerReceitaDoProdutoAction,
 } from "../actions";
 import { Cartao } from "@/components/ui/Cartao";
 import { Campo, CampoArea, CampoSelect } from "@/components/ui/Campo";
@@ -31,20 +33,22 @@ export default async function EditarProdutoPage({
 
   const categorias = await produtos.listarCategorias();
   const todasReceitas = await receitasLib.listarReceitas();
-  const receitaVinculada = produto.receitaId ? todasReceitas.find((r) => r.id === produto.receitaId) : undefined;
+  const receitasVinculadas = await produtos.listarReceitasDoProduto(produtoId);
+  const temReceitaVinculada = receitasVinculadas.length > 0;
   const ingredientesDoProduto = await produtos.listarIngredientesDoProduto(produtoId);
-  const ingredientesDaReceitaVinculada = produto.receitaId
-    ? await receitasLib.listarIngredientesDaReceita(produto.receitaId)
-    : [];
   const embalagensReceita = await produtos.listarEmbalagensDoProduto(produtoId);
 
   const todosIngredientes = await ingredientesLib.listarIngredientes();
   const todasEmbalagens = await embalagensLib.listarEmbalagens();
+  const receitasDisponiveis = todasReceitas.filter(
+    (r) => !receitasVinculadas.some((v) => v.receitaId === r.id)
+  );
 
   const salvar = atualizarProduto.bind(null, produtoId);
   const remover = removerProduto.bind(null, produtoId);
   const addIngrediente = adicionarIngredienteReceita.bind(null, produtoId);
   const addEmbalagem = adicionarEmbalagemReceita.bind(null, produtoId);
+  const addReceita = adicionarReceitaAoProdutoAction.bind(null, produtoId);
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
@@ -64,14 +68,9 @@ export default async function EditarProdutoPage({
           />
           <div className="grid grid-cols-2 gap-3">
             <Campo rotulo="Preço de venda" name="preco" type="number" step="any" defaultValue={produto.preco} required />
-            {receitaVinculada ? (
+            {temReceitaVinculada ? (
               <div>
-                <Campo
-                  rotulo="Taxa utilidades (%)"
-                  value={`${receitaVinculada.taxaOverhead} (da receita)`}
-                  disabled
-                  readOnly
-                />
+                <Campo rotulo="Taxa utilidades (%)" value="Vem da(s) receita(s) vinculada(s)" disabled readOnly />
                 <input type="hidden" name="taxaOverhead" value={produto.taxaOverhead} />
               </div>
             ) : (
@@ -84,15 +83,6 @@ export default async function EditarProdutoPage({
               />
             )}
           </div>
-          <CampoSelect
-            rotulo="Receita vinculada (opcional) — define o custo automaticamente"
-            name="receitaId"
-            defaultValue={produto.receitaId ? String(produto.receitaId) : ""}
-            opcoes={[
-              { valor: "", texto: "Nenhuma (usar os ingredientes/embalagens abaixo)" },
-              ...todasReceitas.map((r) => ({ valor: String(r.id), texto: r.nome })),
-            ]}
-          />
           <CampoArea rotulo="Descrição" name="descricao" defaultValue={produto.descricao ?? ""} rows={3} />
           <label className="flex items-center gap-2 text-sm text-texto">
             <input
@@ -105,10 +95,12 @@ export default async function EditarProdutoPage({
           </label>
           <Botao type="submit">Salvar</Botao>
         </form>
-        {receitaVinculada && (
+        {temReceitaVinculada && (
           <p className="mt-3 rounded-xl border border-borda bg-painel-claro px-4 py-3 text-xs text-texto-suave">
-            Este produto está usando o custo da receita <strong>{receitaVinculada.nome}</strong> — qualquer alteração
-            nela (ingredientes ou taxa gás/luz/água) atualiza o custo deste produto automaticamente.
+            Este produto está usando o custo d
+            {receitasVinculadas.length === 1 ? "a receita " : "as receitas "}
+            <strong>{receitasVinculadas.map((r) => r.nome).join(", ")}</strong> — qualquer alteração nelas
+            (ingredientes ou taxa gás/luz/água) atualiza o custo deste produto automaticamente.
           </p>
         )}
         {erro === "tem-pedidos" && (
@@ -126,63 +118,81 @@ export default async function EditarProdutoPage({
       </Cartao>
 
       <div className="space-y-6">
-        <Cartao titulo={receitaVinculada ? `Ingredientes (receita: ${receitaVinculada.nome})` : "Ingredientes da receita"}>
-          {receitaVinculada ? (
-            <>
-              <ul className="space-y-2 text-sm">
-                {ingredientesDaReceitaVinculada.length === 0 && (
-                  <li className="text-texto-suave">Nenhum ingrediente nessa receita ainda.</li>
-                )}
-                {ingredientesDaReceitaVinculada.map((i) => (
+        <Cartao titulo="Receitas vinculadas">
+          <ul className="mb-4 space-y-2 text-sm">
+            {receitasVinculadas.length === 0 && (
+              <li className="text-texto-suave">Nenhuma receita vinculada — o custo usa os ingredientes abaixo.</li>
+            )}
+            {receitasVinculadas.map((r) => {
+              const removerEstaReceita = removerReceitaDoProdutoAction.bind(null, produtoId, r.id);
+              return (
+                <li key={r.id} className="flex items-center justify-between rounded-xl bg-painel-claro px-3 py-2">
+                  <span>
+                    {r.nome} {r.quantidade !== 1 && `— x${r.quantidade}`}
+                  </span>
+                  <form action={removerEstaReceita}>
+                    <button className="text-xs font-bold text-alerta hover:underline">remover</button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+          {receitasDisponiveis.length > 0 && (
+            <form action={addReceita} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1">
+                <CampoSelect
+                  name="receitaId"
+                  opcoes={receitasDisponiveis.map((r) => ({ valor: String(r.id), texto: r.nome }))}
+                />
+              </div>
+              <Campo name="quantidade" type="number" step="any" defaultValue={1} placeholder="Qtd" className="w-full sm:w-24" />
+              <Botao type="submit" className="w-full sm:w-auto">
+                + Vincular
+              </Botao>
+            </form>
+          )}
+          <p className="mt-3 text-xs text-texto-suave">
+            Um produto pode combinar mais de uma receita (ex: massa + recheio). O custo de cada uma vem de{" "}
+            <Link href="/calculadora/receitas" className="font-bold text-terracota hover:underline">
+              Calculadora → Receitas prontas
+            </Link>
+            . &quot;Qtd&quot; é quantas vezes o rendimento da receita entra em 1 unidade deste produto (1 = a receita
+            inteira).
+          </p>
+        </Cartao>
+
+        {!temReceitaVinculada && (
+          <Cartao titulo="Ingredientes da receita">
+            <ul className="mb-4 space-y-2 text-sm">
+              {ingredientesDoProduto.length === 0 && <li className="text-texto-suave">Nenhum ingrediente adicionado.</li>}
+              {ingredientesDoProduto.map((i) => {
+                const removerEsteIngrediente = removerIngredienteReceita.bind(null, produtoId, i.id);
+                return (
                   <li key={i.id} className="flex items-center justify-between rounded-xl bg-painel-claro px-3 py-2">
                     <span>
-                      {i.nome} — {i.gramasUsadas}g
+                      {i.nome} — {i.quantidade} {i.unidade}
                     </span>
-                    <span className="text-texto-suave">R$ {(i.gramasUsadas * i.precoPorGrama).toFixed(2)}</span>
+                    <form action={removerEsteIngrediente}>
+                      <button className="text-xs font-bold text-alerta hover:underline">remover</button>
+                    </form>
                   </li>
-                ))}
-              </ul>
-              <p className="mt-3 text-xs text-texto-suave">
-                Esses ingredientes vem da receita vinculada — pra adicionar, remover ou ajustar quantidades, edite em{" "}
-                <Link href="/calculadora/receitas" className="font-bold text-terracota hover:underline">
-                  Calculadora → Receitas prontas
-                </Link>
-                .
-              </p>
-            </>
-          ) : (
-            <>
-              <ul className="mb-4 space-y-2 text-sm">
-                {ingredientesDoProduto.length === 0 && <li className="text-texto-suave">Nenhum ingrediente adicionado.</li>}
-                {ingredientesDoProduto.map((i) => {
-                  const removerEsteIngrediente = removerIngredienteReceita.bind(null, produtoId, i.id);
-                  return (
-                    <li key={i.id} className="flex items-center justify-between rounded-xl bg-painel-claro px-3 py-2">
-                      <span>
-                        {i.nome} — {i.quantidade} {i.unidade}
-                      </span>
-                      <form action={removerEsteIngrediente}>
-                        <button className="text-xs font-bold text-alerta hover:underline">remover</button>
-                      </form>
-                    </li>
-                  );
-                })}
-              </ul>
-              <form action={addIngrediente} className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                <div className="min-w-0 flex-1">
-                  <CampoSelect
-                    name="ingredienteId"
-                    opcoes={todosIngredientes.map((i) => ({ valor: String(i.id), texto: `${i.nome} (${i.unidade})` }))}
-                  />
-                </div>
-                <Campo name="quantidade" type="number" step="any" placeholder="Qtd" className="w-full sm:w-24" />
-                <Botao type="submit" className="w-full sm:w-auto">
-                  + Adicionar
-                </Botao>
-              </form>
-            </>
-          )}
-        </Cartao>
+                );
+              })}
+            </ul>
+            <form action={addIngrediente} className="flex flex-col gap-2 sm:flex-row sm:items-end">
+              <div className="min-w-0 flex-1">
+                <CampoSelect
+                  name="ingredienteId"
+                  opcoes={todosIngredientes.map((i) => ({ valor: String(i.id), texto: `${i.nome} (${i.unidade})` }))}
+                />
+              </div>
+              <Campo name="quantidade" type="number" step="any" placeholder="Qtd" className="w-full sm:w-24" />
+              <Botao type="submit" className="w-full sm:w-auto">
+                + Adicionar
+              </Botao>
+            </form>
+          </Cartao>
+        )}
 
         <Cartao titulo="Embalagens usadas">
           <ul className="mb-4 space-y-2 text-sm">

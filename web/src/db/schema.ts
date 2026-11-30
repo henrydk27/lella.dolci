@@ -35,11 +35,20 @@ export const produtos = sqliteTable("produtos", {
   // Marca os produtos que podem ser escolhidos como sabor ao montar uma caixa
   // fechada (brigadeiro, beijinho, cajuzinho etc) na tela de novo pedido.
   disponivelNaCaixa: integer("disponivel_na_caixa", { mode: "boolean" }).notNull().default(false),
-  // Receita do livro de receitas que define o custo deste produto. Quando
-  // preenchida, o custo do produto passa a ser calculado a partir dela (e
-  // atualiza sozinho quando a receita muda), em vez da lista direta de
-  // produtoIngredientes/produtoEmbalagens.
-  receitaId: integer("receita_id").references(() => receitas.id, { onDelete: "set null" }),
+});
+
+// Receitas do livro de receitas que definem o custo deste produto. Quando o
+// produto tem pelo menos uma, o custo de ingredientes passa a ser a soma do
+// custo por unidade de cada receita vinculada (e atualiza sozinho quando a
+// receita muda), em vez da lista direta de produtoIngredientes. Um produto
+// pode combinar mais de uma receita (ex: massa + recheio + cobertura).
+export const produtoReceitas = sqliteTable("produto_receitas", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  produtoId: integer("produto_id").notNull().references(() => produtos.id, { onDelete: "cascade" }),
+  receitaId: integer("receita_id").notNull().references(() => receitas.id, { onDelete: "cascade" }),
+  // Quantas vezes o rendimento (unidade) dessa receita entra em uma unidade
+  // do produto. 1 = a receita inteira vira uma unidade do produto.
+  quantidade: real("quantidade").notNull().default(1),
 });
 
 export const produtoIngredientes = sqliteTable("produto_ingredientes", {

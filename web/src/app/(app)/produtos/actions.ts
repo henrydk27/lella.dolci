@@ -20,11 +20,6 @@ function categoriaEscolhida(formData: FormData): string | null {
   return texto(formData, "novaCategoria") ?? texto(formData, "categoria");
 }
 
-function receitaEscolhida(formData: FormData): number | null {
-  const valor = String(formData.get("receitaId") ?? "").trim();
-  return valor === "" ? null : Number(valor);
-}
-
 export async function criarProduto(formData: FormData) {
   await produtos.adicionarProduto({
     nome: String(formData.get("nome") ?? "").trim(),
@@ -33,7 +28,6 @@ export async function criarProduto(formData: FormData) {
     categoria: categoriaEscolhida(formData),
     taxaOverhead: numero(formData, "taxaOverhead", 10),
     disponivelNaCaixa: formData.get("disponivelNaCaixa") === "on",
-    receitaId: receitaEscolhida(formData),
   });
   revalidatePath("/produtos");
   redirect("/produtos");
@@ -47,7 +41,6 @@ export async function atualizarProduto(id: number, formData: FormData) {
     categoria: categoriaEscolhida(formData),
     taxaOverhead: numero(formData, "taxaOverhead", 10),
     disponivelNaCaixa: formData.get("disponivelNaCaixa") === "on",
-    receitaId: receitaEscolhida(formData),
   });
   revalidatePath("/produtos");
   revalidatePath(`/produtos/${id}`);
@@ -94,6 +87,22 @@ export async function adicionarEmbalagemReceita(produtoId: number, formData: For
 export async function removerEmbalagemReceita(produtoId: number, relacaoId: number) {
   await produtos.removerEmbalagemDoProduto(relacaoId);
   revalidatePath(`/produtos/${produtoId}`);
+}
+
+export async function adicionarReceitaAoProdutoAction(produtoId: number, formData: FormData) {
+  const receitaId = Number(formData.get("receitaId"));
+  const quantidade = numero(formData, "quantidade", 1);
+  if (receitaId) {
+    await produtos.adicionarReceitaAoProduto(produtoId, receitaId, quantidade);
+  }
+  revalidatePath(`/produtos/${produtoId}`);
+  revalidatePath("/produtos");
+}
+
+export async function removerReceitaDoProdutoAction(produtoId: number, relacaoId: number) {
+  await produtos.removerReceitaDoProduto(relacaoId);
+  revalidatePath(`/produtos/${produtoId}`);
+  revalidatePath("/produtos");
 }
 
 function idOuNulo(formData: FormData, campo: string): number | null {
