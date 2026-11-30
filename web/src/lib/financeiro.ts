@@ -255,9 +255,27 @@ export async function distribuicaoDinheiroRecebido(
     custoEmbalagensRecebido,
     reservaDespesas,
     lucroDisponivel,
-    reservaFinanceira: lucroDisponivel * PERCENTUAL_RESERVA_FINANCEIRA,
-    funcionariaMae: lucroDisponivel * PERCENTUAL_FUNCIONARIA_MAE,
-    proprietaria: lucroDisponivel * PERCENTUAL_PROPRIETARIA,
+    ...dividirLucroDisponivel(lucroDisponivel),
+  };
+}
+
+// Reserva financeira + funcionaria mae + proprietaria tem que somar
+// exatamente o lucro disponivel exibido (arredondado a centavos) - calcular
+// cada percentual em cima do valor exato e arredondar cada um por conta
+// propria (como era antes) deixa sobrar ou faltar 1 centavo na soma, porque
+// os arredondamentos sao independentes. Aqui arredonda o lucro disponivel a
+// centavos primeiro, tira reserva financeira e funcionaria mae arredondados
+// dos seus percentuais, e a proprietaria fica com o que sobra - assim a
+// soma dos tres sempre bate com o total.
+function dividirLucroDisponivel(lucroDisponivel: number) {
+  const totalCentavos = Math.round(lucroDisponivel * 100);
+  const reservaFinanceiraCentavos = Math.round(totalCentavos * PERCENTUAL_RESERVA_FINANCEIRA);
+  const funcionariaMaeCentavos = Math.round(totalCentavos * PERCENTUAL_FUNCIONARIA_MAE);
+  const proprietariaCentavos = totalCentavos - reservaFinanceiraCentavos - funcionariaMaeCentavos;
+  return {
+    reservaFinanceira: reservaFinanceiraCentavos / 100,
+    funcionariaMae: funcionariaMaeCentavos / 100,
+    proprietaria: proprietariaCentavos / 100,
   };
 }
 
