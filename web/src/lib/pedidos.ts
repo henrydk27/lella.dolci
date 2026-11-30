@@ -2,6 +2,7 @@ import { eq, desc, asc, and, gte, lte, sql, ne, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { pedidos, pedidoItens, produtos, clientes, pagamentos, STATUS_PEDIDO, TIPOS_PEDIDO } from "@/db/schema";
 import { ajustarEstoqueProduzido } from "./produtos";
+import { adicionarPagamento, totalRecebidoPedido } from "./pagamentos";
 
 export { STATUS_PEDIDO, TIPOS_PEDIDO };
 
@@ -145,6 +146,36 @@ export async function buscarPedido(id: number) {
 
 export async function atualizarStatusPedido(id: number, status: string) {
   await db.update(pedidos).set({ status }).where(eq(pedidos.id, id));
+  if (status === "pago") {
+    await registrarPagamentoAutomaticoSeNecessario(id);
+  }
+}
+
+// Marcar um pedido como "pago" (pelo seletor rapido ou pela tela de edicao)
+// so mudava o status, sem registrar o pagamento em si - entao "Vendas do
+// mes" (que conta pelo status) e "Dinheiro recebido" (que conta pelos
+// pagamentos lancados) ficavam destalinhados. Aqui, se ainda sobrar saldo
+// sem pagamento lancado, registra um pagamento de hoje cobrindo esse saldo.
+async function registrarPagamentoAutomaticoSeNecessario(id: number) {
+  const [{ totalItens }] = await db
+    .select({ totalItens: sql<number>`COALESCE(SUM(${pedidoItens.quantidade} * ${pedidoItens.precoUnitario}), 0)` })
+    .from(pedidoItens)
+    .where(eq(pedidoItens.pedidoId, id));
+  const [pedido] = await db.select({ taxaEntrega: pedidos.taxaEntrega }).from(pedidos).where(eq(pedidos.id, id));
+  if (!pedido) return;
+
+  const total = totalItens + pedido.taxaEntrega;
+  const recebido = await totalRecebidoPedido(id);
+  const saldoPendente = total - recebido;
+  if (saldoPendente > 0.009) {
+    await adicionarPagamento(id, saldoPendente, dataHojeIso(), "Registrado automaticamente ao marcar o pedido como pago");
+  }
+}
+
+function dataHojeIso(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
 export async function atualizarClientePedido(id: number, clienteId: number) {
