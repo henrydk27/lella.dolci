@@ -5,6 +5,7 @@ import {
   criarReceita,
   atualizarReceita,
   removerReceita,
+  duplicarReceita,
   adicionarIngredienteReceita,
   removerIngredienteReceita,
 } from "./actions";
@@ -27,6 +28,7 @@ async function CardReceita({
 
   const salvar = atualizarReceita.bind(null, receita.id);
   const remover = removerReceita.bind(null, receita.id);
+  const duplicar = duplicarReceita.bind(null, receita.id);
   const addIngrediente = adicionarIngredienteReceita.bind(null, receita.id);
 
   const estiloTema = receita.corTema
@@ -42,11 +44,18 @@ async function CardReceita({
             <p className="text-xs text-texto-suave">{receita.pesoUnidadeGramas}g por unidade</p>
           ) : null}
         </div>
-        <form action={remover}>
-          <button type="submit" className="whitespace-nowrap text-xs font-bold text-alerta hover:underline">
-            remover receita
-          </button>
-        </form>
+        <div className="flex flex-col items-end gap-1">
+          <form action={duplicar}>
+            <button type="submit" className="whitespace-nowrap text-xs font-bold text-terracota hover:underline">
+              duplicar
+            </button>
+          </form>
+          <form action={remover}>
+            <button type="submit" className="whitespace-nowrap text-xs font-bold text-alerta hover:underline">
+              remover receita
+            </button>
+          </form>
+        </div>
       </div>
 
       <ul className="my-3 space-y-1 text-sm">

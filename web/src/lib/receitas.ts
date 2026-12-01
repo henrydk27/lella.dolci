@@ -38,6 +38,38 @@ export async function removerReceita(id: number) {
   await db.delete(receitas).where(eq(receitas.id, id));
 }
 
+// Copia a receita inteira (dados + ingredientes) como ponto de partida pra
+// uma variacao parecida (ex: trocar so um ingrediente de sabor), sem ter que
+// recriar tudo do zero.
+export async function duplicarReceita(id: number) {
+  const original = await buscarReceita(id);
+  if (!original) return null;
+
+  const [copia] = await db
+    .insert(receitas)
+    .values({
+      nome: `${original.nome} (cópia)`,
+      grupo: original.grupo,
+      pesoUnidadeGramas: original.pesoUnidadeGramas,
+      rendimento: original.rendimento,
+      observacoes: original.observacoes,
+      taxaOverhead: original.taxaOverhead,
+      corTema: original.corTema,
+    })
+    .returning();
+
+  const itens = await db.select().from(receitaIngredientes).where(eq(receitaIngredientes.receitaId, id));
+  for (const item of itens) {
+    await db.insert(receitaIngredientes).values({
+      receitaId: copia.id,
+      ingredienteId: item.ingredienteId,
+      gramasUsadas: item.gramasUsadas,
+    });
+  }
+
+  return copia;
+}
+
 export async function listarIngredientesDaReceita(receitaId: number) {
   return db
     .select({

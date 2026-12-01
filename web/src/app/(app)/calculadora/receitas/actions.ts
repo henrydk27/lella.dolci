@@ -44,6 +44,11 @@ export async function removerReceita(id: number) {
   revalidatePath("/calculadora/receitas");
 }
 
+export async function duplicarReceita(id: number) {
+  await receitasLib.duplicarReceita(id);
+  revalidatePath("/calculadora/receitas");
+}
+
 export async function adicionarIngredienteReceita(receitaId: number, formData: FormData) {
   const ingredienteId = Number(formData.get("ingredienteId"));
   const gramas = Number(formData.get("gramasUsadas"));
