@@ -7,7 +7,14 @@ import { Botao } from "@/components/ui/Botao";
 import { Cartao } from "@/components/ui/Cartao";
 import { OPCOES_CAIXA, tamanhoDaCaixa, precoTotalDaCaixa, precoPorUnidadeDaCaixa } from "@/lib/caixas";
 
-type Produto = { id: number; nome: string; preco: number; estoqueProduzido: number; disponivelNaCaixa: boolean };
+type Produto = {
+  id: number;
+  nome: string;
+  preco: number;
+  custo: number;
+  estoqueProduzido: number;
+  disponivelNaCaixa: boolean;
+};
 
 const FORMAS_PAGAMENTO = ["", "pix", "dinheiro", "cartao_debito", "cartao_credito", "outro"];
 
@@ -23,11 +30,13 @@ type ItemPedido = {
   precoUnitario: number;
   daCaixa?: boolean;
   caixaValor?: string;
+  precoCusto?: boolean;
 };
 
 export function NovoPedidoForm({ produtos, nomesClientes }: { produtos: Produto[]; nomesClientes: string[] }) {
   const [itens, setItens] = useState<ItemPedido[]>([]);
   const [quantidade, setQuantidade] = useState(1);
+  const [precoCusto, setPrecoCusto] = useState(false);
   const [tipo, setTipo] = useState("encomenda");
   const [erro, setErro] = useState("");
 
@@ -91,8 +100,15 @@ export function NovoPedidoForm({ produtos, nomesClientes }: { produtos: Produto[
 
     setItens((atual) => [
       ...atual,
-      { produtoId: produto.id, nome: produto.nome, quantidade, precoUnitario: produto.preco },
+      {
+        produtoId: produto.id,
+        nome: produto.nome,
+        quantidade,
+        precoUnitario: precoCusto ? produto.custo : produto.preco,
+        precoCusto,
+      },
     ]);
+    setPrecoCusto(false);
   }
 
   function removerItem(indice: number) {
@@ -180,7 +196,7 @@ export function NovoPedidoForm({ produtos, nomesClientes }: { produtos: Produto[
   // manualmente, mas rateando o preco fixo da caixa entre os espacos: o
   // valor cobrado e' sempre o da caixa fechada, nao a soma do preco avulso
   // de cada sabor.
-  const itensDaCaixa = useMemo(() => {
+  const itensDaCaixa = useMemo<ItemPedido[]>(() => {
     // Sem arredondar aqui: arredondar antes de multiplicar pela quantidade
     // fazia o total da caixa fechar errado (ex: 14/6 vira 2,33, e 6x2,33 =
     // 13,98 em vez de 14,00). O arredondamento pra exibicao fica por conta
@@ -225,6 +241,7 @@ export function NovoPedidoForm({ produtos, nomesClientes }: { produtos: Produto[
             quantidade: i.quantidade,
             daCaixa: i.daCaixa,
             caixaValor: i.caixaValor,
+            precoCusto: i.precoCusto,
           }))
         )}
       />
@@ -339,6 +356,15 @@ export function NovoPedidoForm({ produtos, nomesClientes }: { produtos: Produto[
               </button>
             </div>
 
+            <label className="mt-2 flex items-center gap-2 text-xs text-texto-suave">
+              <input
+                type="checkbox"
+                checked={precoCusto}
+                onChange={(e) => setPrecoCusto(e.target.checked)}
+              />
+              Vender pelo preço de custo (sem margem de lucro)
+            </label>
+
             {erro && <p className="mt-2 text-sm font-bold text-alerta">{erro}</p>}
 
             <ul className="mt-3 space-y-1 text-sm">
@@ -347,6 +373,7 @@ export function NovoPedidoForm({ produtos, nomesClientes }: { produtos: Produto[
                   <span>
                     {item.quantidade}x {item.nome} — R$ {(item.quantidade * item.precoUnitario).toFixed(2)}
                     {item.daCaixa && <span className="ml-2 text-xs text-texto-suave">(da caixa)</span>}
+                    {item.precoCusto && <span className="ml-2 text-xs text-texto-suave">(preço de custo)</span>}
                   </span>
                   <button
                     type="button"

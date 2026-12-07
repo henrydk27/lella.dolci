@@ -5,6 +5,7 @@ import { NovoPedidoForm } from "./NovoPedidoForm";
 export default async function NovoPedidoPage() {
   const listaProdutos = await produtos.listarProdutos();
   const listaClientes = await clientes.listarClientes();
+  const mapaCusto = await produtos.mapaCustoDeTodosProdutos();
 
   return (
     <NovoPedidoForm
@@ -12,6 +13,7 @@ export default async function NovoPedidoPage() {
         id: p.id,
         nome: p.nome,
         preco: p.preco,
+        custo: mapaCusto.get(p.id)?.custoTotal ?? 0,
         estoqueProduzido: p.estoqueProduzido,
         disponivelNaCaixa: p.disponivelNaCaixa,
       }))}

@@ -23,6 +23,7 @@ export async function criarPedido(formData: FormData) {
     quantidade: number;
     daCaixa?: boolean;
     caixaValor?: string;
+    precoCusto?: boolean;
   }[];
   if (itensBrutos.length === 0) throw new Error("Adicione ao menos um item ao pedido.");
 
@@ -31,15 +32,22 @@ export async function criarPedido(formData: FormData) {
   // item vindo de uma caixa fechada e' excecao: usa o preco rateado da caixa
   // (tambem recalculado aqui a partir do nome da caixa, nunca confiando no
   // valor que o navegador mandou), que e' menor que o preco avulso do sabor.
+  // Um item marcado como "preco de custo" e' outra excecao: cobra so o custo
+  // de producao do produto (sem margem de lucro), recalculado aqui tambem a
+  // partir do cadastro atual, nunca confiando no valor que o navegador mandou.
   const itens = [];
   for (const item of itensBrutos) {
     const produto = await produtos.buscarProduto(item.produtoId);
     if (!produto) continue;
     const opcaoCaixaValida = item.daCaixa && item.caixaValor ? buscarOpcaoCaixa(item.caixaValor) : undefined;
-    const precoUnitario = opcaoCaixaValida ? precoPorUnidadeDaCaixa(opcaoCaixaValida.valor) : produto.preco;
-    // precoReferencia sempre guarda o preco avulso de catalogo do sabor,
-    // mesmo quando o item vem de uma caixa fechada (onde precoUnitario e' o
-    // preco da caixa rateado, menor que o avulso) - serve so pra mostrar o
+    const precoUnitario = opcaoCaixaValida
+      ? precoPorUnidadeDaCaixa(opcaoCaixaValida.valor)
+      : item.precoCusto
+        ? (await produtos.detalharCustoProduto(produto.id)).total
+        : produto.preco;
+    // precoReferencia sempre guarda o preco avulso de catalogo do sabor, mesmo
+    // quando o item vem de uma caixa fechada ou e' vendido pelo preco de custo
+    // (onde precoUnitario e' menor que o avulso) - serve so pra mostrar o
     // valor real de cada sabor em "Itens do pedido", sem mudar o total cobrado.
     itens.push({ produtoId: produto.id, quantidade: item.quantidade, precoUnitario, precoReferencia: produto.preco });
   }
