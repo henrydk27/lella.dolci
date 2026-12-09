@@ -17,15 +17,6 @@ const ROTULOS_TIPO: Record<string, string> = {
   pronta_entrega: "Pronta entrega",
 };
 
-// Cor de fundo da linha por status, bem clara pra nao brigar com o tema -
-// so "pago" fica neutro (fim da jornada do pedido), os demais usam uma
-// cor de apoio pra saltar aos olhos quem ainda esta em aberto.
-const COR_DE_FUNDO_POR_STATUS: Record<string, string> = {
-  pendente: "bg-[color-mix(in_srgb,var(--cor-alerta)_12%,var(--cor-painel-claro))]",
-  pronto: "bg-[color-mix(in_srgb,#3b6fa8_12%,var(--cor-painel-claro))]",
-  entregue: "bg-[color-mix(in_srgb,var(--cor-salvia)_18%,var(--cor-painel-claro))]",
-};
-
 const ABAS = [
   { valor: "", texto: "Todos" },
   { valor: "encomenda", texto: "Encomendas" },
@@ -128,7 +119,7 @@ export default async function PedidosPage({
         <tbody>
           {itensOrdenados.length === 0 && <TabelaVazia colunas={8} texto="Nenhum pedido cadastrado." />}
           {itensOrdenados.map((p) => (
-            <TabelaLinha key={p.id} className={COR_DE_FUNDO_POR_STATUS[p.status] ?? ""}>
+            <TabelaLinha key={p.id}>
               <TabelaCelula>#{p.id}</TabelaCelula>
               <TabelaCelula>{p.clienteNome ?? "-"}</TabelaCelula>
               <TabelaCelula>{ROTULOS_TIPO[p.tipo] ?? p.tipo}</TabelaCelula>

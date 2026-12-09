@@ -60,8 +60,8 @@ export function TabelaCabecalhoOrdenavel({
   );
 }
 
-export function TabelaLinha({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <tr className={`border-t border-borda/60 hover:bg-selecao ${className}`}>{children}</tr>;
+export function TabelaLinha({ children }: { children: ReactNode }) {
+  return <tr className="border-t border-borda/60 hover:bg-selecao">{children}</tr>;
 }
 
 export function TabelaCelula({ children, className = "" }: { children: ReactNode; className?: string }) {
