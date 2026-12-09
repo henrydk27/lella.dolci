@@ -119,9 +119,11 @@ export async function removerPedido(id: number) {
 export async function adicionarItemPedido(pedidoId: number, formData: FormData) {
   const produtoId = Number(formData.get("produtoId"));
   const quantidade = Number(formData.get("quantidade"));
+  const precoCusto = formData.get("precoCusto") === "on";
   const produto = await produtos.buscarProduto(produtoId);
   if (produto && quantidade > 0) {
-    await pedidos.adicionarItemPedido(pedidoId, produtoId, quantidade, produto.preco);
+    const precoUnitario = precoCusto ? (await produtos.detalharCustoProduto(produto.id)).total : produto.preco;
+    await pedidos.adicionarItemPedido(pedidoId, produtoId, quantidade, precoUnitario, produto.preco);
 
     const { pedido } = await pedidos.buscarPedido(pedidoId);
     if (pedido?.tipo === "pronta_entrega") {

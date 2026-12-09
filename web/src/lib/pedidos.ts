@@ -220,8 +220,14 @@ export async function removerItemPedido(itemId: number) {
   await db.delete(pedidoItens).where(eq(pedidoItens.id, itemId));
 }
 
-export async function adicionarItemPedido(pedidoId: number, produtoId: number, quantidade: number, precoUnitario: number) {
-  await db.insert(pedidoItens).values({ pedidoId, produtoId, quantidade, precoUnitario, precoReferencia: precoUnitario });
+export async function adicionarItemPedido(
+  pedidoId: number,
+  produtoId: number,
+  quantidade: number,
+  precoUnitario: number,
+  precoReferencia: number = precoUnitario
+) {
+  await db.insert(pedidoItens).values({ pedidoId, produtoId, quantidade, precoUnitario, precoReferencia });
 }
 
 export async function totalPedido(id: number): Promise<number> {
