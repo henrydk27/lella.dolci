@@ -89,6 +89,10 @@ export const pedidos = sqliteTable(
     observacoes: text("observacoes"),
     caixa: text("caixa"),
     taxaEntrega: real("taxa_entrega").notNull().default(0),
+    // Data (AAAA-MM-DD) em que o status virou "pago", registrada sozinha na
+    // hora da troca - null se nunca foi marcado como pago, ou se o status
+    // foi mudado para outra coisa depois.
+    dataPagamento: text("data_pagamento"),
   },
   (table) => ({
     // data_pedido e status sao filtrados o tempo todo (Financeiro, Dashboard,

@@ -91,6 +91,7 @@ const selectPedidos = () =>
       observacoes: pedidos.observacoes,
       caixa: pedidos.caixa,
       taxaEntrega: pedidos.taxaEntrega,
+      dataPagamento: pedidos.dataPagamento,
     })
     .from(pedidos)
     .leftJoin(clientes, eq(clientes.id, pedidos.clienteId));
@@ -148,7 +149,11 @@ export async function buscarPedido(id: number) {
 }
 
 export async function atualizarStatusPedido(id: number, status: string) {
-  await db.update(pedidos).set({ status }).where(eq(pedidos.id, id));
+  // Guarda a data da troca pra "pago" automaticamente - null de volta se o
+  // status for mudado pra outra coisa depois (nao fica uma data "pago" de
+  // mentira num pedido que nao esta mais pago).
+  const dataPagamento = status === "pago" ? dataHojeIso() : null;
+  await db.update(pedidos).set({ status, dataPagamento }).where(eq(pedidos.id, id));
   if (status === "pago") {
     await registrarPagamentoAutomaticoSeNecessario(id);
   }

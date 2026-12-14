@@ -48,6 +48,12 @@ export default async function DetalhePedidoPage({ params }: { params: Promise<{ 
       <Cartao titulo={`Pedido #${pedido.id}`}>
         <p className="mb-3 text-sm text-texto-suave">
           Criado em: {pedido.dataPedido.slice(0, 10).split("-").reverse().join("/")} {pedido.dataPedido.slice(11, 16)}
+          {pedido.dataPagamento && (
+            <>
+              {" "}
+              · Pago em: <span className="font-bold text-salvia">{pedido.dataPagamento.split("-").reverse().join("/")}</span>
+            </>
+          )}
         </p>
         <form action={salvar} className="space-y-4">
           <CampoSelect
