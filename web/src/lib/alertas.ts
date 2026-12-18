@@ -7,11 +7,13 @@ export interface ItemDevido {
   produtoNome: string;
   quantidade: number;
   precoUnitario: number;
+  categoria: string | null;
 }
 
 export interface PedidoDevido {
   pedidoId: number;
   dataPedido: string;
+  caixa: string | null;
   itens: ItemDevido[];
   pendente: number;
 }
@@ -36,6 +38,7 @@ export async function listarDevedoresDetalhado(): Promise<{ devedores: DevedorDe
       clienteNome: clientes.nome,
       dataPedido: pedidos.dataPedido,
       taxaEntrega: pedidos.taxaEntrega,
+      caixa: pedidos.caixa,
     })
     .from(pedidos)
     .leftJoin(clientes, eq(clientes.id, pedidos.clienteId))
@@ -51,6 +54,7 @@ export async function listarDevedoresDetalhado(): Promise<{ devedores: DevedorDe
       produtoNome: produtos.nome,
       quantidade: pedidoItens.quantidade,
       precoUnitario: pedidoItens.precoUnitario,
+      categoria: produtos.categoria,
     })
     .from(pedidoItens)
     .innerJoin(produtos, eq(produtos.id, pedidoItens.produtoId))
@@ -68,7 +72,12 @@ export async function listarDevedoresDetalhado(): Promise<{ devedores: DevedorDe
   const itensPorPedido = new Map<number, ItemDevido[]>();
   for (const i of itensLinhas) {
     const lista = itensPorPedido.get(i.pedidoId) ?? [];
-    lista.push({ produtoNome: i.produtoNome, quantidade: i.quantidade, precoUnitario: i.precoUnitario });
+    lista.push({
+      produtoNome: i.produtoNome,
+      quantidade: i.quantidade,
+      precoUnitario: i.precoUnitario,
+      categoria: i.categoria,
+    });
     itensPorPedido.set(i.pedidoId, lista);
   }
   const recebidoPorPedido = new Map(pagamentosLinhas.map((p) => [p.pedidoId, p.total]));
@@ -89,7 +98,7 @@ export async function listarDevedoresDetalhado(): Promise<{ devedores: DevedorDe
       devedor = { clienteId: p.clienteId, clienteNome: p.clienteNome ?? "(sem cliente)", pedidos: [], totalDevido: 0 };
       porCliente.set(chave, devedor);
     }
-    devedor.pedidos.push({ pedidoId: p.id, dataPedido: p.dataPedido, itens, pendente });
+    devedor.pedidos.push({ pedidoId: p.id, dataPedido: p.dataPedido, caixa: p.caixa, itens, pendente });
     devedor.totalDevido += pendente;
   }
 
@@ -106,28 +115,77 @@ function formatarMoeda(valor: number): string {
   return valor.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 
-function dataBr(dataPedido: string): string {
-  const [ano, mes, dia] = dataPedido.slice(0, 10).split("-");
-  return `${dia}/${mes}`;
+// Sem espaco entre "R$" e o numero, pro valor colar certinho dentro da
+// mensagem pronta (copiar e colar pro cliente).
+function formatarMoedaColavel(valor: number): string {
+  return `R$${valor.toFixed(2).replace(".", ",")}`;
 }
 
-function formatarItens(itens: ItemDevido[]): string {
-  return itens.map((i) => `${i.quantidade}x ${i.produtoNome}`).join(", ");
+function dataBrCompleta(dataPedido: string): string {
+  return dataPedido.slice(0, 10).split("-").reverse().join("/");
+}
+
+const CATEGORIA_BRIGADEIRO = "brigadeiro";
+
+// Caixa fechada de brigadeiro vira uma linha so (ex: "Caixa com 6"), sem
+// listar cada sabor - o resumo da caixa ja fica guardado em pedidos.caixa.
+// Sabores avulsos (fora de caixa) e os demais produtos continuam linha a
+// linha, com preco, igual sempre foi.
+function formatarItensParaMensagem(itens: ItemDevido[], caixaTexto: string | null): string {
+  const brigadeiros = itens.filter((i) => (i.categoria ?? "").trim().toLowerCase() === CATEGORIA_BRIGADEIRO);
+  const outros = itens.filter((i) => (i.categoria ?? "").trim().toLowerCase() !== CATEGORIA_BRIGADEIRO);
+
+  const linhas: string[] = [];
+  if (brigadeiros.length > 0) {
+    if (caixaTexto) {
+      for (const parte of caixaTexto.split(",").map((p) => p.trim()).filter(Boolean)) {
+        linhas.push(`- ${parte}`);
+      }
+    } else {
+      const totalQtd = brigadeiros.reduce((soma, i) => soma + i.quantidade, 0);
+      linhas.push(`- ${totalQtd}x Brigadeiro`);
+    }
+  }
+  for (const i of outros) {
+    linhas.push(`- ${i.quantidade}x ${i.produtoNome} - ${formatarMoedaColavel(i.quantidade * i.precoUnitario)}`);
+  }
+  return linhas.join("\n");
+}
+
+// Mensagem pronta pra copiar e mandar direto pro cliente (WhatsApp, etc),
+// confirmando um pedido em aberto especifico.
+function montarMensagemConfirmacao(clienteNome: string, pedido: PedidoDevido): string {
+  return `Oii, tudo bem? 💕
+
+Passando aqui pra confirmar seu pedido da Lella Dolci:
+
+${clienteNome} — ${formatarMoedaColavel(pedido.pendente)}
+
+${dataBrCompleta(pedido.dataPedido)}
+${formatarItensParaMensagem(pedido.itens, pedido.caixa)}
+
+Formas de pagamento: Pix/Dinheiro/crédito
+Chave Pix: 11953082863 (Leticia Silva Pires)
+
+Me confirma se está tudo certinho?
+Obrigada pela preferência! 🍰
+
+Lella Dolci`;
 }
 
 function montarHtmlResumo(devedores: DevedorDetalhado[], totalGeral: number): string {
   const blocosClientes = devedores
     .map((d) => {
-      const linhasPedidos = d.pedidos
+      const blocosPedidos = d.pedidos
         .map(
           (p) =>
-            `<li style="padding:2px 0">${dataBr(p.dataPedido)} - ${formatarItens(p.itens)} - ${formatarMoeda(p.pendente)}</li>`
+            `<pre style="margin:0 0 10px;padding:10px 12px;background:#fdf6ec;border:1px solid #e7d4bc;border-radius:8px;white-space:pre-wrap;font-family:sans-serif;font-size:13px;color:#333">${montarMensagemConfirmacao(d.clienteNome, p)}</pre>`
         )
         .join("");
       return `
-        <div style="margin-bottom:16px">
-          <p style="margin:0 0 4px;font-weight:bold">${d.clienteNome} — ${formatarMoeda(d.totalDevido)}</p>
-          <ul style="margin:0;padding-left:18px">${linhasPedidos}</ul>
+        <div style="margin-bottom:20px">
+          <p style="margin:0 0 6px;font-weight:bold">${d.clienteNome} — total em aberto: ${formatarMoeda(d.totalDevido)}</p>
+          ${blocosPedidos}
         </div>
       `;
     })
@@ -136,7 +194,11 @@ function montarHtmlResumo(devedores: DevedorDetalhado[], totalGeral: number): st
   return `
     <div style="font-family:sans-serif;color:#333">
       <h2 style="color:#b5651d">Lella Dolci — pedidos em aberto</h2>
-      <p>${devedores.length === 0 ? "Nenhum pedido em aberto no momento." : "Segue quem ainda esta devendo, pedido por pedido:"}</p>
+      <p>${
+        devedores.length === 0
+          ? "Nenhum pedido em aberto no momento."
+          : "Segue a mensagem pronta de cada pedido em aberto — e so copiar e mandar pro cliente:"
+      }</p>
       ${
         devedores.length > 0
           ? `${blocosClientes}<p style="margin-top:16px;font-weight:bold">Total em aberto: ${formatarMoeda(totalGeral)}</p>`
