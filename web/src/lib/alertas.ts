@@ -153,16 +153,21 @@ function formatarItensParaMensagem(itens: ItemDevido[], caixaTexto: string | nul
 }
 
 // Mensagem pronta pra copiar e mandar direto pro cliente (WhatsApp, etc),
-// confirmando um pedido em aberto especifico.
-function montarMensagemConfirmacao(clienteNome: string, pedido: PedidoDevido): string {
+// juntando TODOS os pedidos em aberto desse cliente (nao so um) - cada
+// pedido vira uma secao com sua data e seus itens, e o valor no topo e' a
+// soma de tudo que ainda esta em aberto.
+function montarMensagemConfirmacao(devedor: DevedorDetalhado): string {
+  const secoesPedidos = devedor.pedidos
+    .map((p) => `${dataBrCompleta(p.dataPedido)}\n${formatarItensParaMensagem(p.itens, p.caixa)}`)
+    .join("\n\n");
+
   return `Oii, tudo bem? 💕
 
-Passando aqui pra confirmar seu pedido da Lella Dolci:
+Passando aqui pra confirmar seu${devedor.pedidos.length > 1 ? "s pedidos" : " pedido"} da Lella Dolci:
 
-${clienteNome} — ${formatarMoedaColavel(pedido.pendente)}
+${devedor.clienteNome} — ${formatarMoedaColavel(devedor.totalDevido)}
 
-${dataBrCompleta(pedido.dataPedido)}
-${formatarItensParaMensagem(pedido.itens, pedido.caixa)}
+${secoesPedidos}
 
 Formas de pagamento: Pix/Dinheiro/crédito
 Chave Pix: 11953082863 (Leticia Silva Pires)
@@ -175,20 +180,10 @@ Lella Dolci`;
 
 function montarHtmlResumo(devedores: DevedorDetalhado[], totalGeral: number): string {
   const blocosClientes = devedores
-    .map((d) => {
-      const blocosPedidos = d.pedidos
-        .map(
-          (p) =>
-            `<pre style="margin:0 0 10px;padding:10px 12px;background:#fdf6ec;border:1px solid #e7d4bc;border-radius:8px;white-space:pre-wrap;font-family:sans-serif;font-size:13px;color:#333">${montarMensagemConfirmacao(d.clienteNome, p)}</pre>`
-        )
-        .join("");
-      return `
-        <div style="margin-bottom:20px">
-          <p style="margin:0 0 6px;font-weight:bold">${d.clienteNome} — total em aberto: ${formatarMoeda(d.totalDevido)}</p>
-          ${blocosPedidos}
-        </div>
-      `;
-    })
+    .map(
+      (d) =>
+        `<pre style="margin:0 0 20px;padding:10px 12px;background:#fdf6ec;border:1px solid #e7d4bc;border-radius:8px;white-space:pre-wrap;font-family:sans-serif;font-size:13px;color:#333">${montarMensagemConfirmacao(d)}</pre>`
+    )
     .join("");
 
   return `
