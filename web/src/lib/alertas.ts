@@ -137,13 +137,21 @@ function formatarItensParaMensagem(itens: ItemDevido[], caixaTexto: string | nul
 
   const linhas: string[] = [];
   if (brigadeiros.length > 0) {
-    if (caixaTexto) {
-      for (const parte of caixaTexto.split(",").map((p) => p.trim()).filter(Boolean)) {
-        linhas.push(`- ${parte}`);
-      }
+    const totalBrigadeiros = brigadeiros.reduce((soma, i) => soma + i.quantidade * i.precoUnitario, 0);
+    const partes = caixaTexto
+      ? caixaTexto.split(",").map((p) => p.trim()).filter(Boolean)
+      : [];
+    if (partes.length === 1) {
+      // Caso comum: uma caixa so nesse pedido - o preco da caixa vai direto na linha dela.
+      linhas.push(`- ${partes[0]} - ${formatarMoedaColavel(totalBrigadeiros)}`);
+    } else if (partes.length > 1) {
+      // Mais de uma caixa no mesmo pedido - nao da pra saber o preco de cada
+      // uma separado (nao fica guardado por caixa), entao soma tudo numa linha.
+      for (const parte of partes) linhas.push(`- ${parte}`);
+      linhas.push(`  (total das caixas: ${formatarMoedaColavel(totalBrigadeiros)})`);
     } else {
       const totalQtd = brigadeiros.reduce((soma, i) => soma + i.quantidade, 0);
-      linhas.push(`- ${totalQtd}x Brigadeiro`);
+      linhas.push(`- ${totalQtd}x Brigadeiro - ${formatarMoedaColavel(totalBrigadeiros)}`);
     }
   }
   for (const i of outros) {
